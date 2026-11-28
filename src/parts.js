@@ -12,9 +12,14 @@ function screen(g, w, h, x, y, z, fs = 30) {
   p.rotation.x = -Math.PI / 2; p.position.set(x, y, z); g.add(p); let last = '';
   return txt => { if (txt === last) return; last = txt; const c = cv.getContext('2d'); c.fillStyle = '#bcd0a4'; c.fillRect(0, 0, 192, 64); c.fillStyle = '#111'; c.font = `bold ${fs}px monospace`; c.textAlign = 'center'; c.fillText(txt, 96, 42); t.needsUpdate = true; };
 }
+const cylx = (r, l, c, x, y, z, o) => { const m = cyl(r, l, c, x, y, z, o); m.rotation.z = Math.PI / 2; return m; };
+let _glow; const GLOW = () => { if (_glow) return _glow; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.25, 'rgba(255,255,255,.45)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return _glow = new THREE.CanvasTexture(c); };
+// رنگ جسم سیاه (تقریبی) بر حسب دمای رشته
+const bbColor = T => { const t = Math.max(0, Math.min(1, (T - 800) / 2000)); return new THREE.Color(1, .12 + .83 * Math.pow(t, 1.3), .85 * Math.pow(t, 2.6)); };
+const tube = (pts, r, c) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), 12, r, 6), c, 0, 0, 0, { metalness: .8 });
 const OPEN = 1e9, CLOSED = .005;
 const RES = [100, 220, 470, 1000];
-export const CATS = ['برق ساختمان', 'ابزار اندازه‌گیری', 'حفاظتی'];
+export const CATS = ['برق ساختمان', 'ابزار اندازه‌گیری', 'حفاظتی', 'کارگاه اختراع'];
 export const DEFS = {
   src: { name: 'منبع تغذیه DC (محدود به ۲۰A، Rint=0.3Ω)', cat: -1, terms: [[2.6, 2.8, 2.2], [3.8, 2.8, 2.2]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'],
     info: 'روی بدنه لمس کنید تا ولتاژ ۶/۱۲/۲۴ ولت تغییر کند. ترمینال راست = منفی (زمین مرجع).',
@@ -24,16 +29,52 @@ export const DEFS = {
       : [{ k: 'R', a: n[0], b: n[1], r: OPEN, main: 1 }, { k: 'R', a: n[1], b: 0, r: 1e-6 }],
     tap: s => { s.v = s.v === 12 ? 24 : s.v === 24 ? 6 : 12; },
     post: (s, vd, i) => { s.read = s.on ? `${vd.toFixed(1)}V ${(-i).toFixed(2)}A` : 'OFF'; } },
-  lamp: { name: 'لامپ رشته‌ای ۱۲V / ۵W', cat: 0, icon: '💡', terms: [[-1.7, .45, 0], [1.7, .45, 0]],
-    info: 'مقاومت رشته با دما تغییر می‌کند: سرد ≈۲Ω و گرم ≈۲۸٫۸Ω (جریان راه‌اندازی). روی ۲۴V می‌سوزد.',
+  lamp: { name: 'لامپ رشته‌ای ۱۲V / ۵W (تنگستن)', cat: 0, icon: '💡', terms: [[-2.5, 2.15, -.7], [-2.5, 2.15, .7]],
+    info: 'سرپیچ + لامپ خوابیده. رشته‌ی تنگستن: R∝T^1.2 (سرد ≈۲Ω، گرم ≈۲۸٫۸Ω)، تابش طبق استفان-بولتزمن (∝T⁴). روی ۲۴V می‌سوزد.',
     init: () => ({ T: 300, B: 0 }),
-    build(g) { g.add(cyl(1.15, .6, 0xeeeeee, 0, .3, 0)); g.add(cyl(.5, .8, 0xb0a090, 0, 1, 0)); g.add(box(1.4, .15, .5, 0xcccccc, -1.2, .35, 0), box(1.4, .15, .5, 0xcccccc, 1.2, .35, 0));
-      const bm = M(0xffffee, { transparent: true, opacity: .6, emissive: 0xffaa33, emissiveIntensity: 0 });
-      const b = new THREE.Mesh(new THREE.SphereGeometry(.95, 24, 16), bm); b.position.y = 2.1; g.add(b);
-      const L = new THREE.PointLight(0xffaa44, 0, 18); L.position.y = 2.2; g.add(L);
-      return s => { const k = s.burnt ? 0 : s.B; bm.emissiveIntensity = k * 2.5; L.intensity = k * 35; bm.color.set(s.burnt ? 0x333333 : 0xffffee); } },
+    build(g) {
+      g.add(box(2.4, 2, 2.4, 0xf3f1ea, -2, 1, 0)); g.add(cylx(.75, .6, 0x222222, -.75, 1.3, 0));
+      g.add(cylx(.6, 1.5, 0xc9a24a, -.2, 1.3, 0, { metalness: .9, roughness: .3 }));
+      for (let k = 0; k < 4; k++) { const r = mesh(new THREE.TorusGeometry(.6, .07, 8, 24), 0xb08a38, -.8 + k * .3, 1.3, 0, { metalness: .9 }); r.rotation.y = Math.PI / 2; g.add(r); }
+      g.add(cylx(.13, 1.65, 0xdfefff, 1.375, 1.3, 0, { transparent: true, opacity: .6 }));
+      g.add(tube([[2.2, 1.3, 0], [2.8, 1.3, -.45], [3.2, 1.3, -.65]], .03, 0x999999), tube([[2.2, 1.3, 0], [2.8, 1.3, .45], [3.2, 1.3, .65]], .03, 0x999999));
+      const prof = [[.58, 0], [.62, .4], [.8, .9], [1.15, 1.5], [1.45, 2.2], [1.55, 2.9], [1.4, 3.6], [1.0, 4.1], [.4, 4.35], [0, 4.4]].map(q => new THREE.Vector2(...q));
+      const gm = new THREE.MeshStandardMaterial({ color: 0xe8f4ff, transparent: true, opacity: .22, roughness: .05, metalness: 0, side: THREE.DoubleSide, depthWrite: false, emissive: 0xff9933, emissiveIntensity: 0 });
+      const glass = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), gm); glass.rotation.z = -Math.PI / 2; glass.position.set(.55, 1.3, 0); g.add(glass);
+      const pts = [], N = 240; for (let i = 0; i <= N; i++) { const t = i / N, a = t * 40 * Math.PI; pts.push(new THREE.Vector3(3.2 + .09 * Math.cos(a), 1.3 + .09 * Math.sin(a), -.65 + 1.3 * t)); }
+      const coil = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 480, .022, 5), new THREE.MeshStandardMaterial({ color: 0x555555, metalness: .8, roughness: .4 })); g.add(coil);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW(), color: 0xffaa55, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })); halo.position.set(3.2, 1.8, 0); halo.raycast = () => { }; g.add(halo);
+      const L = new THREE.PointLight(0xffaa55, 0, 26); L.position.set(3.2, 3.2, 0); g.add(L);
+      return s => { const k = s.burnt ? 0 : Math.pow(s.T / 2800, 4), c = bbColor(s.T);
+        coil.material.emissive.copy(c); coil.material.emissiveIntensity = Math.min(3, k * 3.2); coil.material.color.set(s.burnt ? 0x222222 : 0x555555);
+        halo.material.opacity = Math.min(1, k * .9); halo.material.color.copy(c); halo.scale.setScalar(2 + 4 * Math.min(1.3, k));
+        L.intensity = k * 45; L.color.copy(c); gm.emissiveIntensity = k * .5; gm.color.set(s.burnt ? 0x887766 : 0xe8f4ff); gm.opacity = s.burnt ? .5 : .22; }; },
     els: (n, s) => [{ k: 'R', a: n[0], b: n[1], r: s.burnt ? OPEN : 28.8 * Math.pow(s.T / 2800, 1.2), main: 1 }],
-    post(s, vd, i, dt) { const P = Math.abs(vd * i), Te = 300 + Math.min(P / 5, 4) * 2500; s.T += (Te - s.T) * (1 - Math.exp(-dt / .15)); s.B = Math.min(1.3, Math.pow((s.T - 300) / 2500, 2)); if (s.T > 3500) s.burnt = true; } },
+    post(s, vd, i, dt) { const P = Math.abs(vd * i), rad = T => 5 * (T ** 4 - 300 ** 4) / (2800 ** 4 - 300 ** 4);
+      s.T = Math.max(300, s.T + (P - rad(s.T)) / .0008 * dt); s.B = s.T > 700 ? Math.pow(s.T / 2800, 4) : 0; if (s.T > 3500) s.burnt = true; } },
+  batt: { name: 'باتری قلمی AA ۱٫۵V', cat: 3, icon: '🔋', terms: [[3.1, .8, 0], [-3.1, .8, 0]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'],
+    info: 'ولتاژ ۱٫۵V، مقاومت داخلی ≈۰٫۲Ω (جریان اتصال کوتاه ≈۷٫۵A)، ظرفیت ۲٫۵Ah. با سری کردن ولتاژها جمع می‌شود.',
+    init: () => ({ q: 0 }),
+    build(g) { g.add(cylx(.8, 1.6, 0xc87533, -1.7, .8, 0, { metalness: .7 }), cylx(.8, 3.4, 0x161616, .8, .8, 0), cylx(.3, .4, 0xd0d0d0, 2.7, .8, 0, { metalness: .8 }));
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 96; const x = cv.getContext('2d'); x.fillStyle = '#161616'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#e6b800'; x.font = 'bold 54px sans-serif'; x.textAlign = 'center'; x.fillText('AA 1.5V +', 128, 66);
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv) })); pl.rotation.x = -Math.PI / 2; pl.position.set(.8, 1.62, 0); g.add(pl); return () => { }; },
+    els: (n, s) => [{ k: 'V', a: n[0], b: n[1], v: 1.5 * (1 - .35 * Math.pow(s.q / 2.5, 2)), r: .2, main: 1 }],
+    post(s, vd, i, dt) { s.q += Math.abs(i) * dt / 3600; } },
+  motor: { name: 'موتور DC با آرمیچر ۶V', cat: 3, icon: '⚙️', terms: [[-3.1, 1.55, 0], [3.1, 1.55, 0]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'],
+    info: 'آهنربای دائم + آرمیچر ۳قطبی + کموتاتور و جاروبک. مدل: V=IR+Keω، گشتاور Kt·I. جریان معکوس = چرخش معکوس. قفل شدن روتور سیم‌پیچ را می‌سوزاند.',
+    init: () => ({ w: 0, heat: 0, vth: 0 }),
+    build(g) {
+      g.add(box(7, .4, 5.2, 0x3b4a5c, 0, .2, 0), box(.7, 1, 2.6, 0xcc2222, -1.95, .9, 0), box(.7, 1, 2.6, 0x2255cc, 1.95, .9, 0), box(4.6, .9, .4, 0x9aa3ad, 0, .85, -1.9), box(4.6, .9, .4, 0x9aa3ad, 0, .85, 1.9));
+      const rotor = new THREE.Group(), cm = M(0xd2691e, { metalness: .6 }); g.add(rotor); const coils = [];
+      rotor.add(cyl(.15, 2.2, 0xaaaaaa, 0, 1.1, 0));
+      for (let k = 0; k < 3; k++) { const b = new THREE.Group(); b.rotation.y = k * Math.PI / 3; b.add(box(2.6, .7, .5, 0x8e98a3, 0, .9, 0)); for (const sx of [-1, 1]) { const c = new THREE.Mesh(new THREE.BoxGeometry(.8, .9, .85), cm); c.position.set(sx * .85, .9, 0); c.castShadow = true; b.add(c); } rotor.add(b); }
+      rotor.add(cyl(.38, .5, 0xc58a3d, 0, 1.55, 0, { metalness: .8 })); for (let k = 0; k < 3; k++) { const s = box(.9, .52, .06, 0x222222, 0, 1.55, 0); s.rotation.y = k * Math.PI / 3; rotor.add(s); }
+      g.add(box(.5, .3, .4, 0x222222, -.65, 1.55, 0), box(.5, .3, .4, 0x222222, .65, 1.55, 0), box(2.5, .1, .35, 0xb87333, -1.85, 1.6, 0, { metalness: .8 }), box(2.5, .1, .35, 0xb87333, 1.85, 1.6, 0, { metalness: .8 }));
+      const d = screen(g, 3, .9, 0, .42, 2.1, 28);
+      return s => { s.vth += Math.max(-.6, Math.min(.6, s.w / 60)); rotor.rotation.y = s.vth; cm.color.set(s.burnt ? 0x2a1a10 : 0xd2691e); d(Math.round(s.w * 9.549) + ' rpm'); }; },
+    els: (n, s) => s.burnt ? [{ k: 'R', a: n[0], b: n[1], r: OPEN, main: 1 }] : [{ k: 'V', a: n[0], b: n[1], v: .0064 * s.w, r: 2, main: 1 }],
+    post(s, vd, i, dt) { if (s.burnt) { s.w *= Math.exp(-dt / .5); return; }
+      s.w += (.0064 * i - 1e-7 * s.w - 3e-4 * Math.tanh(s.w / 30)) / 1e-6 * dt; s.heat = Math.max(0, s.heat + (i * i * 2 - 6) * dt); if (s.heat > 40) s.burnt = true; } },
   led: { name: 'لامپ LED قرمز', cat: 0, icon: '🔴', terms: [[-.8, .2, 0], [.8, .2, 0]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'],
     info: 'مدل شاکلی (Vf≈2V). پای چپ آند (+). بدون مقاومت محدودکننده (≥۴۷۰Ω روی ۱۲V) می‌سوزد و معکوس روشن نمی‌شود.',
     init: () => ({ B: 0 }),
