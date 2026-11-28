@@ -3,26 +3,37 @@
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#1b2230;font-family:Vazirmatn,Tahoma,sans-serif;color:#e8f0ff;touch-action:none;user-select:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
-.pn{position:fixed;background:rgba(14,32,66,.88);border:1px solid #2f5cb5;border-radius:12px;padding:6px 10px;font-size:12px}
+.pn{position:fixed;background:rgba(14,32,66,.9);border:1px solid #2f5cb5;border-radius:12px;padding:6px 10px;font-size:12px}
 #hud{position:fixed;top:6px;left:50%;transform:translateX(-50%);display:flex;gap:6px;direction:ltr}
-#hud div{background:rgba(14,32,66,.88);border:1px solid #2f5cb5;border-radius:12px;padding:3px 10px;text-align:center;font-size:11px;min-width:70px}#hud b{display:block;font-size:15px;color:#fff}
-#side{top:6px;right:6px;width:150px;max-height:62vh;overflow:auto;padding:4px}#tabs{display:flex;flex-direction:column;gap:3px}
-button{font:inherit;color:#fff;background:#1d4f9e;border:1px solid #4a86e8;border-radius:9px;padding:6px 8px;font-size:12px}button.on{background:#2f7bff}
-#list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px}#list button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;background:#dfe7f5;color:#13244a;border-color:#fff}#list b{font-size:20px}
-#mission{top:6px;left:6px;width:210px;font-size:12px;line-height:1.6}#msg{top:96px;left:6px;width:210px;color:#ffd27a;font-size:11px;line-height:1.6;background:none;border:0;padding:0;text-shadow:0 1px 2px #000}
-#info{display:none;left:6px;bottom:64px;width:240px;font-size:11px;line-height:1.6}
-#bar{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);display:flex;gap:5px;flex-wrap:wrap;justify-content:center;padding:5px;max-width:96vw;align-items:center}
-#bStart{background:#1672e8;font-weight:bold}#bClear{background:#c32626}#score{color:#ffd24a}
-.col{width:22px;height:22px;border-radius:50%;padding:0;border:2px solid #fff}.col.on{outline:2px solid #3f8cff}
-#rep{display:none;position:fixed;inset:12% 12%;background:rgba(10,24,52,.96);border:1px solid #4a86e8;border-radius:14px;padding:14px;overflow:auto;font-size:13px;line-height:1.9;z-index:9}
+#hud div{background:rgba(14,32,66,.9);border:1px solid #2f5cb5;border-radius:12px;padding:3px 10px;text-align:center;font-size:11px;min-width:70px}#hud b{display:block;font-size:15px;color:#fff}
+button{font:inherit;color:#fff;background:#1d4f9e;border:1px solid #4a86e8;border-radius:9px;padding:7px 10px;font-size:12px}button.on{background:#2f7bff}
+#drawer{top:56px;right:6px;bottom:62px;width:245px;overflow:auto;transform:translateX(115%);transition:transform .25s;z-index:5}#drawer.open{transform:none}
+.sec{margin:8px 0 4px;color:#ffd24a;font-weight:bold;border-bottom:1px solid #2f5cb5}
+#tabs{display:flex;flex-wrap:wrap;gap:3px}#tabs button{flex:1;padding:4px 5px;font-size:11px}
+#list{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px}#list button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;background:#dfe7f5;color:#13244a;border-color:#fff}#list b{font-size:22px}
+#drawer input[type=range]{width:100%}#drawer .row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:4px 0}
+#mission{top:6px;left:6px;width:210px;line-height:1.6}#msg{top:96px;left:6px;width:230px;color:#ffd27a;font-size:11px;line-height:1.6;background:none;border:0;padding:0;text-shadow:0 1px 2px #000}
+#info{display:none;left:6px;bottom:64px;width:250px;font-size:11px;line-height:1.6}
+#bar{bottom:6px;left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:6px;align-items:center}
+#bar button{min-width:100px;font-size:14px;font-weight:bold}#bStart.on{background:#1aa34a;border-color:#6be39a}#bStop{background:#7a2020;border-color:#e86a6a}#bStop.on{background:#d92c2c}
+#score{position:fixed;bottom:12px;left:10px;color:#ffd24a;font-size:13px}
+.col{width:24px;height:24px;border-radius:50%;padding:0;border:2px solid #fff;min-width:0}.col.on{outline:2px solid #3f8cff}
+#rep{display:none;position:fixed;inset:12% 12%;background:rgba(10,24,52,.97);border:1px solid #4a86e8;border-radius:14px;padding:14px;overflow:auto;font-size:13px;line-height:1.9;z-index:9}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script></head><body>
 <canvas id="c"></canvas>
 <div id="hud"><div>توان<b id="hP">0 W</b></div><div>مقاومت معادل<b id="hR">∞ Ω</b></div><div>جریان مدار<b id="hI">0 A</b></div><div>ولتاژ منبع<b id="hV">0 V</b></div></div>
-<div id="side" class="pn"><div id="tabs"></div><div id="list"></div></div>
 <div id="mission" class="pn"></div><div id="msg" class="pn"></div><div id="info" class="pn"></div>
-<div id="bar" class="pn"><button id="bStart">▶ شروع آزمایش</button><button id="bReset">↻ بازنشانی</button><button id="bClear">🗑 حذف سیم‌ها</button><button id="bUndo">↶ قبلی</button><button id="bRep">📋 گزارش</button><button id="bHelp">؟ راهنما</button>
-<button class="col on" data-c="14033280" style="background:#d62020"></button><button class="col" data-c="3815994" style="background:#3a3a3a"></button><button class="col" data-c="2056150" style="background:#1f5fd6"></button><button class="col" data-c="8014370" style="background:#7a4a22"></button><button class="col" data-c="3021374" style="background:#2e9a3e"></button><button class="col" data-c="15058458" style="background:#e5c61a"></button>
-<button id="bArea">1.5 mm²</button><span id="score">🏆 امتیاز: 0</span></div>
-<div id="rep"></div>
+<div id="drawer" class="pn">
+<div class="sec">قطعات</div><div id="tabs"></div><div id="list"></div>
+<div class="sec">منبع تغذیه</div>
+<label>ولتاژ: <b id="vLb">12.0</b> V</label><input id="vSl" type="range" min="0" max="48" step="0.5" value="12">
+<label>حد جریان: <b id="lLb">20</b> A</label><input id="lSl" type="range" min="0.5" max="200" step="0.5" value="20">
+<div class="sec">سیم</div><div class="row">
+<button class="col on" data-c="14033280" style="background:#d62020"></button><button class="col" data-c="3815994" style="background:#3a3a3a"></button><button class="col" data-c="2056150" style="background:#1f5fd6"></button><button class="col" data-c="8014370" style="background:#7a4a22"></button><button class="col" data-c="3021374" style="background:#2e9a3e"></button><button class="col" data-c="15058458" style="background:#e5c61a"></button></div>
+<div class="row"><button id="bArea">سطح مقطع: 1.5 mm²</button></div>
+<div class="sec">ابزار</div><div class="row"><button id="bUndo">↶ مرحله قبل</button><button id="bClear">🗑 حذف سیم‌ها</button><button id="bReset">↻ بازنشانی</button><button id="bCam">🎥 دوربین</button><button id="bRep">📋 گزارش</button><button id="bHelp">؟ راهنما</button></div>
+</div>
+<div id="bar" class="pn"><button id="bTools">🧰 تجهیزات</button><button id="bStart">▶ شروع</button><button id="bStop">■ توقف</button></div>
+<span id="score">🏆 امتیاز: 0</span><div id="rep"></div>
 <script type="module" src="src/main.js"></script></body></html>
