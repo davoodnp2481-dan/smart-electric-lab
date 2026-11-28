@@ -7,7 +7,7 @@ const cv = $('c'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
 R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a3140);
 const cam = new THREE.PerspectiveCamera(45, 1, .1, 200); cam.position.set(0, 17, 15);
-const ctl = new OrbitControls(cam, cv); ctl.maxPolarAngle = 1.45; ctl.enableDamping = true;
+const ctl = new OrbitControls(cam, cv); ctl.enableRotate = false; ctl.enablePan = false; ctl.minDistance = 8; ctl.maxDistance = 32; ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }; // دوربین ثابت، فقط زوم
 scene.add(new THREE.HemisphereLight(0xfff2dd, 0x443322, .8));
 const sun = new THREE.DirectionalLight(0xffeedd, 1.1); sun.position.set(-8, 20, 10); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20 }); scene.add(sun);
@@ -22,11 +22,12 @@ let parts = [], wires = [], hist = [], sel = null, pend = null, running = false,
 let wcolor = 0xd62020, warea = 1.5;
 const tv = (p, i) => new THREE.Vector3(...p.def.terms[i]);
 const tp = e => { e.p.g.updateMatrixWorld(true); return e.p.g.localToWorld(tv(e.p, e.i)); };
+function label(txt, col) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = col; x.strokeStyle = '#fff'; x.lineWidth = 3; x.beginPath(); x.arc(32, 32, 27, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.font = 'bold 44px sans-serif'; x.textAlign = 'center'; x.fillText(txt, 32, 47); const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(.9, .9, 1); s.renderOrder = 5; s.raycast = () => { }; return s; }
 function addPart(type, x, z, fixed) {
   const d = DEFS[type], g = new THREE.Group(); g.position.set(x, 0, z);
   const upd = d.build(g) || (() => { });
   const p = { id: pid++, type, def: d, g, s: d.init ? d.init() : {}, upd, fixed: !!fixed, vd: 0, i: 0 }; g.userData.part = p;
-  d.terms.forEach((t, i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.38, .38, .3, 16), new THREE.MeshStandardMaterial({ color: 0xd4a937, metalness: .8, roughness: .3 })); m.position.set(...t); m.userData.term = { p, i }; m.castShadow = true; g.add(m); });
+  d.terms.forEach((t, i) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .35, 16), new THREE.MeshStandardMaterial({ color: d.tc ? d.tc[i] : 0xd4a937, metalness: .6, roughness: .35 })); m.position.set(...t); m.userData.term = { p, i }; m.castShadow = true; g.add(m); if (d.tl) { const s = label(d.tl[i], d.tc[i] === 0xdd2222 ? '#c42222' : '#111'); s.position.set(t[0], t[1] + .95, t[2]); g.add(s); } });
   scene.add(g); parts.push(p); return p;
 }
 function mkWire(w) {
@@ -62,28 +63,26 @@ let drag = null;
 const pick = ev => { const r = cv.getBoundingClientRect(); ptr.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(ptr, cam); };
 const partOf = o => { while (o) { if (o.userData.part) return o.userData.part; o = o.parent; } };
 function hlTerm(e, on) { const m = e.p.g.children.find(c => c.userData.term && c.userData.term.i === e.i); if (m) m.material.emissive.set(on ? 0x00ff88 : 0); }
+function termTap(e) {
+  if (!pend) { pend = e; hlTerm(e, true); }
+  else if (pend.p === e.p && pend.i === e.i) { hlTerm(pend, false); pend = null; }
+  else { let c = wcolor; for (const t of [pend, e]) if (t.p === src) c = t.i ? 0x3a3a3a : 0xd62020; const w = { a: pend, b: e, color: c, area: warea }; mkWire(w); wires.push(w); hist.push({ w }); hlTerm(pend, false); pend = null; }
+}
 cv.addEventListener('pointerdown', ev => {
   pick(ev); const h = ray.intersectObjects(scene.children, true).find(q => q.object.userData.term || q.object.userData.wire || partOf(q.object));
   if (!h) { if (pend) { hlTerm(pend, false); pend = null; } return; }
   const o = h.object;
-  if (o.userData.term) {
-    const e = o.userData.term;
-    if (!pend) { pend = e; hlTerm(e, true); }
-    else if (pend.p === e.p && pend.i === e.i) { hlTerm(pend, false); pend = null; }
-    else { const w = { a: pend, b: e, color: wcolor, area: warea }; mkWire(w); wires.push(w); hist.push({ w }); hlTerm(pend, false); pend = null; }
-    return;
-  }
   if (o.userData.wire) { delWire(o.userData.wire); return; }
   const p = partOf(o); select(p);
   const pt = new THREE.Vector3(); ray.ray.intersectPlane(plane, pt);
-  drag = { p, off: p.g.position.clone().sub(pt), sx: ev.clientX, sy: ev.clientY, moved: false }; if (!p.fixed) ctl.enabled = false;
+  drag = { p, term: o.userData.term || null, off: p.g.position.clone().sub(pt), sx: ev.clientX, sy: ev.clientY, moved: false };
 });
 addEventListener('pointermove', ev => {
   if (!drag) return; if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 6) drag.moved = true;
   if (!drag.moved || drag.p.fixed) return; pick(ev); const pt = new THREE.Vector3();
   if (ray.ray.intersectPlane(plane, pt)) { const q = pt.add(drag.off); drag.p.g.position.set(Math.max(-14, Math.min(14, q.x)), 0, Math.max(-8, Math.min(8, q.z))); wires.filter(w => w.a.p === drag.p || w.b.p === drag.p).forEach(mkWire); }
 });
-addEventListener('pointerup', () => { if (drag && !drag.moved && drag.p.def.tap) drag.p.def.tap(drag.p.s); drag = null; ctl.enabled = true; });
+addEventListener('pointerup', () => { if (drag && !drag.moved) { if (drag.term) termTap(drag.term); else if (drag.p.def.tap) drag.p.def.tap(drag.p.s); } drag = null; });
 // ---- شبیه‌سازی ----
 const OVL = 20;
 function step(dt) {

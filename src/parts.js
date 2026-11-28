@@ -16,10 +16,10 @@ const OPEN = 1e9, CLOSED = .005;
 const RES = [100, 220, 470, 1000];
 export const CATS = ['برق ساختمان', 'ابزار اندازه‌گیری', 'حفاظتی'];
 export const DEFS = {
-  src: { name: 'منبع تغذیه DC (محدود به ۲۰A، Rint=0.3Ω)', cat: -1, terms: [[2.6, 1.55, 2.2], [3.8, 1.55, 2.2]],
+  src: { name: 'منبع تغذیه DC (محدود به ۲۰A، Rint=0.3Ω)', cat: -1, terms: [[2.6, 2.8, 2.2], [3.8, 2.8, 2.2]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'],
     info: 'روی بدنه لمس کنید تا ولتاژ ۶/۱۲/۲۴ ولت تغییر کند. ترمینال راست = منفی (زمین مرجع).',
     init: () => ({ v: 12, on: false, sc: 1, read: '' }),
-    build(g) { g.add(box(8, 2.4, 5.4, 0xcfd3d8, 0, 1.2, 0)); g.add(box(8.1, .3, 5.5, 0x8a929c, 0, 2.5, 0)); const d = screen(g, 4, 1.3, -1.6, 2.66, 0, 24); const t = box(.7, .1, .7, 0xcc2222, 2.6, 2.4, 2.2); const t2 = box(.7, .1, .7, 0x222222, 3.8, 2.4, 2.2); g.add(t, t2); return s => d(s.read || (s.on ? '...' : 'OFF')); },
+    build(g) { g.add(box(8, 2.4, 5.4, 0xcfd3d8, 0, 1.2, 0)); g.add(box(8.1, .3, 5.5, 0x8a929c, 0, 2.5, 0)); const d = screen(g, 4, 1.3, -1.6, 2.66, 0, 24); return s => d(s.read || (s.on ? '...' : 'OFF')); },
     els: (n, s) => s.on ? [{ k: 'V', a: n[0], b: n[1], v: s.v * s.sc, r: .3, main: 1 }, { k: 'R', a: n[1], b: 0, r: 1e-6 }]
       : [{ k: 'R', a: n[0], b: n[1], r: OPEN, main: 1 }, { k: 'R', a: n[1], b: 0, r: 1e-6 }],
     tap: s => { s.v = s.v === 12 ? 24 : s.v === 24 ? 6 : 12; },
@@ -34,7 +34,7 @@ export const DEFS = {
       return s => { const k = s.burnt ? 0 : s.B; bm.emissiveIntensity = k * 2.5; L.intensity = k * 35; bm.color.set(s.burnt ? 0x333333 : 0xffffee); } },
     els: (n, s) => [{ k: 'R', a: n[0], b: n[1], r: s.burnt ? OPEN : 28.8 * Math.pow(s.T / 2800, 1.2), main: 1 }],
     post(s, vd, i, dt) { const P = Math.abs(vd * i), Te = 300 + Math.min(P / 5, 4) * 2500; s.T += (Te - s.T) * (1 - Math.exp(-dt / .15)); s.B = Math.min(1.3, Math.pow((s.T - 300) / 2500, 2)); if (s.T > 3500) s.burnt = true; } },
-  led: { name: 'لامپ LED قرمز', cat: 0, icon: '🔴', terms: [[-.8, .2, 0], [.8, .2, 0]],
+  led: { name: 'لامپ LED قرمز', cat: 0, icon: '🔴', terms: [[-.8, .2, 0], [.8, .2, 0]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'],
     info: 'مدل شاکلی (Vf≈2V). پای چپ آند (+). بدون مقاومت محدودکننده (≥۴۷۰Ω روی ۱۲V) می‌سوزد و معکوس روشن نمی‌شود.',
     init: () => ({ B: 0 }),
     build(g) { g.add(cyl(.45, .4, 0xaa2222, 0, .2, 0)); const m = M(0xff2222, { transparent: true, opacity: .8, emissive: 0xff0000, emissiveIntensity: 0 }); const d = new THREE.Mesh(new THREE.SphereGeometry(.45, 16, 12), m); d.position.y = .75; g.add(d); g.add(box(1.6, .06, .08, 0xbbbbbb, 0, .2, 0)); return s => { m.emissiveIntensity = s.burnt ? 0 : s.B * 2; m.color.set(s.burnt ? 0x222222 : 0xff2222); }; },
@@ -53,10 +53,10 @@ export const DEFS = {
   tblock: { name: 'ترمینال ۴تایی', cat: 0, icon: '▦', terms: [[-1.5, .6, 0], [-.5, .6, 0], [.5, .6, 0], [1.5, .6, 0]], info: 'هر چهار پیچ داخلی به هم متصل‌اند (شینه مشترک).',
     build(g) { g.add(box(4.4, .7, 1.5, 0x9aa0a8, 0, .35, 0)); return () => { }; },
     els: n => [1, 2, 3].map(j => ({ k: 'R', a: n[0], b: n[j], r: .001 })) },
-  ammeter: { name: 'آمپرمتر (مقاومت داخلی ۰٫۰۱Ω)', cat: 1, icon: '🅐', terms: [[-1.9, .6, 0], [1.9, .6, 0]], info: 'باید سری بسته شود. اگر موازی بسته شود تقریباً اتصال کوتاه ایجاد می‌کند!',
+  ammeter: { name: 'آمپرمتر (مقاومت داخلی ۰٫۰۱Ω)', cat: 1, icon: '🅐', terms: [[-1.9, .6, 0], [1.9, .6, 0]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'], info: 'باید سری بسته شود. اگر موازی بسته شود تقریباً اتصال کوتاه ایجاد می‌کند!',
     init: () => ({ read: '0.000A' }), build(g) { g.add(box(3.4, 1, 2.2, 0xd8a400, 0, .5, 0)); const d = screen(g, 2.4, .9, 0, 1.02, 0, 30); return s => d(s.read); },
     els: n => [{ k: 'R', a: n[0], b: n[1], r: .01, main: 1 }], post: (s, vd, i) => { s.read = i.toFixed(3) + 'A'; } },
-  voltmeter: { name: 'ولت‌متر (۱۰MΩ)', cat: 1, icon: '🅥', terms: [[-1.9, .6, 0], [1.9, .6, 0]], info: 'باید موازی بسته شود. ترمینال چپ مثبت است؛ اتصال معکوس ولتاژ منفی نشان می‌دهد.',
+  voltmeter: { name: 'ولت‌متر (۱۰MΩ)', cat: 1, icon: '🅥', terms: [[-1.9, .6, 0], [1.9, .6, 0]], tc: [0xdd2222, 0x1a1a1a], tl: ['+', '−'], info: 'باید موازی بسته شود. ترمینال چپ مثبت است؛ اتصال معکوس ولتاژ منفی نشان می‌دهد.',
     init: () => ({ read: '0.00V' }), build(g) { g.add(box(3.4, 1, 2.2, 0x2f9e5b, 0, .5, 0)); const d = screen(g, 2.4, .9, 0, 1.02, 0, 30); return s => d(s.read); },
     els: n => [{ k: 'R', a: n[0], b: n[1], r: 1e7, main: 1 }], post: (s, vd) => { s.read = vd.toFixed(2) + 'V'; } },
   fuse: { name: 'فیوز شیشه‌ای ۳A', cat: 2, icon: '🧪', terms: [[-1.9, .55, 0], [1.9, .55, 0]], info: 'منحنی I²t: جریان بالاتر از ۳A گرما جمع می‌کند و می‌سوزد. لمس = تعویض فیوز.',
