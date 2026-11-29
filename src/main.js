@@ -4,13 +4,14 @@ import { solveCircuit } from './engine.js';
 import { DEFS, CATS, TS, bbColor } from './parts.js';
 const $ = id => document.getElementById(id), cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const cv = $('c'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
-R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x232a38);
 const cam = new THREE.PerspectiveCamera(45, 1, .1, 300);
 const ctl = new OrbitControls(cam, cv);
 Object.assign(ctl, { enablePan: false, enableDamping: true, dampingFactor: .12, rotateSpeed: .7, minPolarAngle: .25, maxPolarAngle: 1.38 });
 ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
-scene.add(new THREE.HemisphereLight(0xfff2dd, 0x443322, .75));
+scene.add(new THREE.HemisphereLight(0xfff2dd, 0x443322, .35));
+import('three/addons/environments/RoomEnvironment.js').then(mod => { const pm = new THREE.PMREMGenerator(R); scene.environment = pm.fromScene(new mod.RoomEnvironment(), .04).texture; }).catch(() => { });
 const sun = new THREE.DirectionalLight(0xffeedd, 1.1); sun.position.set(-10, 24, 12); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, far: 80 }); scene.add(sun);
 const wc = document.createElement('canvas'); wc.width = wc.height = 512; const x = wc.getContext('2d'); x.fillStyle = '#8a5a30'; x.fillRect(0, 0, 512, 512);
@@ -33,7 +34,7 @@ function addPart(type, x, z, fixed) {
   d.terms.forEach((t, i) => {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .35, 16), new THREE.MeshStandardMaterial({ color: d.tc ? d.tc[i] : 0xc9a24a, metalness: .6, roughness: .35 })); m.position.set(...t); m.userData.term = { p, i }; m.castShadow = true; g.add(m);
     const sl = new THREE.Mesh(new THREE.BoxGeometry(.7, .06, .1), new THREE.MeshStandardMaterial({ color: 0x222222 })); sl.position.set(t[0], t[1] + .2, t[2]); sl.rotation.y = .5; sl.userData.term = m.userData.term; g.add(sl);
-    if (d.tl) { const s = label(d.tl[i], d.tc[i] === 0xdd2222 ? '#c42222' : '#111'); s.position.set(t[0], t[1] + .95, t[2]); g.add(s); }
+    if (d.tl) { const s = label(d.tl[i], d.tlc ? d.tlc[i] : (d.tc[i] === 0xdd2222 ? '#c42222' : '#111')); s.position.set(t[0], t[1] + .95, t[2]); g.add(s); }
   });
   scene.add(g); parts.push(p); return p;
 }
@@ -83,14 +84,18 @@ addEventListener('pointerdown', ev => {
   ctl.enabled = false; const o = h.object;
   if (o.userData.wire) { delWire(o.userData.wire); return; }
   const p = partOf(o); select(p); const pt = new THREE.Vector3(); ray.ray.intersectPlane(plane, pt);
-  drag = { p, term: o.userData.term || null, off: p.g.position.clone().sub(pt), sx: ev.clientX, sy: ev.clientY, moved: false };
+  drag = { p, local: p.g.worldToLocal(h.point.clone()), term: o.userData.term || null, off: p.g.position.clone().sub(pt), sx: ev.clientX, sy: ev.clientY, moved: false };
 }, true);
 addEventListener('pointermove', ev => {
   if (!drag) return; if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 6) drag.moved = true;
-  if (!drag.moved || drag.p.fixed) return; pick(ev); const pt = new THREE.Vector3();
+  if (!drag.moved || drag.p.fixed) return; if (drag.p.type === 'plug') drag.p.s.sock = null; pick(ev); const pt = new THREE.Vector3();
   if (ray.ray.intersectPlane(plane, pt)) { const q = pt.add(drag.off); drag.p.g.position.set(cl(q.x, -14, 14), 0, cl(q.z, -8, 8)); wires.filter(w => w.a.p === drag.p || w.b.p === drag.p).forEach(mkWire); }
 });
-addEventListener('pointerup', () => { if (drag && !drag.moved) { if (drag.term) termTap(drag.term); else if (drag.p.def.tap) drag.p.def.tap(drag.p.s); } drag = null; ctl.enabled = true; });
+addEventListener('pointerup', () => {
+  if (drag && !drag.moved) { if (drag.term) termTap(drag.term); else if (drag.p.def.tap) drag.p.def.tap(drag.p.s, drag.local); }
+  if (drag && drag.moved && drag.p.type === 'plug') { const pl = drag.p, sk = parts.filter(q => q.type === 'schuko').map(q => [q, Math.hypot(q.g.position.x - pl.g.position.x, q.g.position.z - pl.g.position.z)]).sort((a, b) => a[1] - b[1])[0];
+    if (sk && sk[1] < 3) { pl.g.position.set(sk[0].g.position.x, -.2, sk[0].g.position.z); pl.g.rotation.y = sk[0].g.rotation.y + Math.PI; pl.s.sock = sk[0]; } else pl.s.sock = null; wires.filter(w => w.a.p === pl || w.b.p === pl).forEach(mkWire); }
+  drag = null; ctl.enabled = true; });
 // ---- شبیه‌سازی (گام‌های ۱۰ms) ----
 function wireVis(w) {
   const T = w.T; w.mat.color.set(w.bare ? 0xb87333 : w.color); if (!w.bare) w.mat.color.lerp(new THREE.Color(0x2a1d10), cl((T - 90) / 70));
@@ -99,12 +104,14 @@ function wireVis(w) {
 }
 function tick(dt, last) {
   let n = 1; parts.forEach(p => p.n = p.def.terms.map(() => n++));
-  const build = () => { const els = []; parts.forEach(p => p.def.els(p.n, p.s).forEach(e => { e._p = p; els.push(e); })); wires.forEach(w => els.push({ k: 'R', a: w.a.p.n[w.a.i], b: w.b.p.n[w.b.i], r: w.broken ? 1e9 : Math.max(1e-4, .0175 * w.L / w.area * (1 + .00393 * (w.T - 20))), _w: w })); return els; };
+  const build = () => { const els = []; parts.forEach(p => p.def.els(p.n, p.s).forEach(e => { e._p = p; els.push(e); })); parts.forEach(p => { if (p.type === 'plug' && p.s.sock && parts.includes(p.s.sock)) [0, 1, 2].forEach(k => els.push({ k: 'R', a: p.n[k], b: p.s.sock.n[k], r: .003 })); });
+    wires.forEach(w => els.push({ k: 'R', a: w.a.p.n[w.a.i], b: w.b.p.n[w.b.i], r: w.broken ? 1e9 : Math.max(1e-4, .0175 * w.L / w.area * (1 + .00393 * (w.T - 20))), _w: w })); return els; };
   src.s.on = running; src.s.sc = 1;
   let els = build(), sol = solveCircuit(n, els);
   const d = -sol.I[els.findIndex(e => e._p === src && e.main)]; if (d > src.s.lim) { src.s.sc = src.s.lim / d; els = build(); sol = solveCircuit(n, els); }
   els.forEach((e, k) => { if (e.main) { e._p.vd = sol.V[e.a] - sol.V[e.b]; e._p.i = sol.I[k]; } });
-  els.forEach(e => { if (e.main && e._p.def.post) e._p.def.post(e._p.s, e._p.vd, e._p.i, dt); });
+  parts.forEach(p => p.cur = {}); els.forEach((e, k) => { if (e.tag) { const c = e._p.cur; c[e.tag] = e.tag === 'g' ? (c.g || 0) + Math.abs(sol.I[k]) : sol.I[k]; } });
+  els.forEach(e => { if (e.main && e._p.def.post) e._p.def.post(e._p.s, e._p.vd, e._p.i, dt, e._p.cur); });
   els.forEach((e, k) => { const w = e._w; if (!w) return; const I = sol.I[k], A = w.area * 1e-6, Cw = 1.3 * 8960 * A * w.L * 385, S = Math.PI * (2 * Math.sqrt(A / Math.PI) + .002) * w.L;
     const loss = 10 * S * (w.T - 25) + .5 * 5.67e-8 * S * ((w.T + 273) ** 4 - 298 ** 4); w.T += (I * I * e.r - loss) / Cw * dt * TS; if (w.T > 160) w.bare = true; if (w.T > 1085) w.broken = true; });
   if (!last) return;
@@ -121,6 +128,8 @@ function tick(dt, last) {
     if (p.type === 'motor' && !p.s.burnt && Math.abs(p.i) > 1.5 && Math.abs(p.s.w) < 20) msgs.push(`⚠ روتور قفل است؛ سیم‌پیچ ${p.s.T.toFixed(0)}°C.`);
     if (p.type === 'ammeter' && Math.abs(p.i) > 5) msgs.push('⚠ آمپرمتر موازی بسته شده است؛ باید سری شود.');
   });
+  const leak = parts.filter(p => p.type === 'earth').reduce((a, p) => a + (p.cur.g || 0), 0); if (running && leak > .01) msgs.push(`⚡ نشتی ${(leak * 1000).toFixed(0)}mA به زمین — بدون محافظ جان خطر برق‌گرفتگی است.`);
+  parts.forEach(p => { if (p.type === 'rcd' && p.s.tr) msgs.push('⚠ RCD عمل کرد (جریان باقیمانده ≥ ۳۰mA)؛ لمس اهرم = ریست.'); });
   const mt = Math.max(25, ...wires.map(w => w.T));
   if (mt > 60 && mt <= 105) msgs.push(`🌡 سیم گرم شده (${mt.toFixed(0)}°C).`);
   if (mt > 105) msgs.push(`🔥 سیم بسیار داغ (${mt.toFixed(0)}°C): روکش PVC نرم می‌شود.`);
